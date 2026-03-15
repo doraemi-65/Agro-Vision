@@ -1,0 +1,78 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "Farmer profile information and farm details.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "name": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "phone": { "type": "string" },
+        "farmLocation": { "type": "string" },
+        "farmSize": { "type": "string" },
+        "cropsGrown": { "type": "array", "items": { "type": "string" } },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "email"]
+    },
+    "Consultation": {
+      "title": "Consultation History",
+      "description": "Records of crop disease analysis and expert consultations.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "date": { "type": "string", "format": "date-time" },
+        "crop": { "type": "string" },
+        "issue": { "type": "string" },
+        "diagnosis": { "type": "string" },
+        "recommendations": { "type": "string" },
+        "imageUrl": { "type": "string" }
+      },
+      "required": ["userId", "date", "diagnosis"]
+    },
+    "AppliedScheme": {
+      "title": "Applied Scheme",
+      "description": "Government schemes applied for by the farmer.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "schemeId": { "type": "string" },
+        "schemeName": { "type": "string" },
+        "appliedDate": { "type": "string", "format": "date-time" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] }
+      },
+      "required": ["userId", "schemeId", "schemeName", "appliedDate", "status"]
+    },
+    "Chat": {
+      "title": "Chat Message",
+      "description": "Individual chat messages in a conversation.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "role": { "type": "string", "enum": ["user", "model"] },
+        "text": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "role", "text", "timestamp"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profile documents."
+    },
+    "/consultations/{consultationId}": {
+      "schema": "Consultation",
+      "description": "Collection of all consultations."
+    },
+    "/appliedSchemes/{schemeAppId}": {
+      "schema": "AppliedScheme",
+      "description": "Collection of scheme applications."
+    },
+    "/chats/{chatId}": {
+      "schema": "Chat",
+      "description": "Collection of chat messages."
+    }
+  }
+}

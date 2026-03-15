@@ -1,0 +1,149 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: userId (Auth UID)
+    // Fields:
+    //   - uid: string (required)
+    //   - name: string (required)
+    //   - email: string (required, email format)
+    //   - phone: string (optional)
+    //   - farmLocation: string (optional)
+    //   - farmSize: string (optional)
+    //   - cropsGrown: list (optional)
+    //   - createdAt: string (required, date-time)
+    //
+    // Collection: consultations
+    // Document ID: auto-generated
+    // Fields:
+    //   - userId: string (required)
+    //   - date: string (required, date-time)
+    //   - crop: string (required)
+    //   - issue: string (required)
+    //   - diagnosis: string (required)
+    //   - recommendations: string (required)
+    //   - imageUrl: string (optional)
+    //
+    // Collection: appliedSchemes
+    // Document ID: auto-generated
+    // Fields:
+    //   - userId: string (required)
+    //   - schemeId: string (required)
+    //   - schemeName: string (required)
+    //   - appliedDate: string (required, date-time)
+    //   - status: string (required, enum: ['pending', 'approved', 'rejected'])
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.userId;
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidDateString(dateStr) {
+      return dateStr is string && dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$");
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'name', 'email']) &&
+             data.uid == request.auth.uid &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+             isValidEmail(data.email) &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() < 20)) &&
+             (!('farmLocation' in data) || (data.farmLocation is string && data.farmLocation.size() < 200)) &&
+             (!('farmSize' in data) || (data.farmSize is string && data.farmSize.size() < 50)) &&
+             (!('cropsGrown' in data) || (data.cropsGrown is list && data.cropsGrown.size() < 20));
+    }
+
+    function isValidConsultation(data) {
+      return data.keys().hasAll(['userId', 'date', 'diagnosis']) &&
+             data.userId == request.auth.uid &&
+             isValidDateString(data.date) &&
+             data.diagnosis is string && data.diagnosis.size() < 500 &&
+             (!('crop' in data) || (data.crop is string && data.crop.size() < 100)) &&
+             (!('issue' in data) || (data.issue is string && data.issue.size() < 500)) &&
+             (!('recommendations' in data) || (data.recommendations is string && data.recommendations.size() < 2000)) &&
+             (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() < 2000));
+    }
+
+    function isValidAppliedScheme(data) {
+      return data.keys().hasAll(['userId', 'schemeId', 'schemeName', 'appliedDate', 'status']) &&
+             data.userId == request.auth.uid &&
+             data.schemeId is string &&
+             data.schemeName is string &&
+             isValidDateString(data.appliedDate) &&
+             data.status in ['pending', 'approved', 'rejected'];
+    }
+
+    function isValidChat(data) {
+      return data.keys().hasAll(['userId', 'role', 'text', 'timestamp']) &&
+             data.userId == request.auth.uid &&
+             data.role in ['user', 'model'] &&
+             data.text is string && data.text.size() < 5000 &&
+             isValidDateString(data.timestamp);
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidUser(request.resource.data);
+      allow update: if isOwner(userId) && isValidUser(request.resource.data) && 
+                      request.resource.data.uid == resource.data.uid &&
+                      request.resource.data.email == resource.data.email;
+    }
+
+    match /consultations/{consultationId} {
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && isValidConsultation(request.resource.data);
+      allow update: if isAuthenticated() && isDocOwner() && isValidConsultation(request.resource.data) &&
+                      request.resource.data.userId == resource.data.userId;
+      allow delete: if isAuthenticated() && isDocOwner();
+    }
+
+    match /appliedSchemes/{schemeAppId} {
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && isValidAppliedScheme(request.resource.data);
+      allow update: if isAuthenticated() && isDocOwner() && isValidAppliedScheme(request.resource.data) &&
+                      request.resource.data.userId == resource.data.userId &&
+                      request.resource.data.schemeId == resource.data.schemeId;
+      allow delete: if isAuthenticated() && isDocOwner();
+    }
+
+    match /chats/{chatId} {
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && isValidChat(request.resource.data);
+      allow delete: if isAuthenticated() && isDocOwner();
+    }
+
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
